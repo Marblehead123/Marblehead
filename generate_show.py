@@ -246,7 +246,7 @@ def build_rss():
     <language>en-us</language>
     <description>Automated two-host daily news briefing.</description>
     <itunes:author>Alex &amp; Maya</itunes:author>
-    <itunes:image href="{BASE_URL}/COVER.jpg" />
+    <itunes:image href="{BASE_URL}/Cover.JPG" />
     <itunes:explicit>false</itunes:explicit>
     <itunes:category text="News" />
 {chr(10).join(items_xml)}
