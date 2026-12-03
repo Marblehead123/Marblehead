@@ -4,15 +4,15 @@
     <title>My Daily News Deep Dive</title>
     <link>https://Marblehead123.github.io/Marblehead</link>
     <language>en-us</language>
-    <description>Automated two-host daily briefing covering national news, Duluth/Atlanta local news, tech, golf, and weather.</description>
+    <description>Automated two-host daily news briefing.</description>
     <itunes:author>Alex &amp; Maya</itunes:author>
     <itunes:explicit>false</itunes:explicit>
     <itunes:category text="News" />
     <item>
       <title>Daily Deep Dive - 2026-12-03</title>
-      <description>Your curated national, Duluth/Atlanta, tech, golf, and local weather briefing for 2026-12-03.</description>
-      <enclosure url="https://Marblehead123.github.io/Marblehead/episodes/2026-12-03.mp3" length="2624636" type="audio/mpeg" />
-      <guid isPermaLink="false">daily-brief-2026-12-03</guid>
+      <description>Your curated daily deep dive for 2026-12-03.</description>
+      <enclosure url="https://Marblehead123.github.io/Marblehead/episodes/2026-12-03.mp3" length="6488492" type="audio/mpeg" />
+      <guid isPermaLink="false">daily-brief-2026-12-03-kokoro</guid>
       <pubDate>Thu, 03 Dec 2026 11:00:00 +0000</pubDate>
     </item>
   </channel>
