@@ -38,8 +38,14 @@ FEEDS = {
 }
 
 VOICES = {
-    "A": "am_michael",
-    "B": "af_heart",
+    "A": "am_fenrir",
+    "B": "af_bella",
+}
+
+# Add any local names or words the hosts mispronounce here.
+PRONUNCIATIONS = {
+    "Duluth": "de looth",
+    "Gwinnett": "Gwin-ett",
 }
 
 DOCS_DIR = pathlib.Path("docs")
@@ -75,19 +81,20 @@ def collect_news() -> str:
 def generate_script(digest: str, today: str) -> list[dict]:
     client = genai.Client(api_key=os.environ["GEMINI_API_KEY"])
     section_names = "\n".join(f"- {name}" for name in FEEDS.keys())
-    prompt = f"""You are writing a lively, analytical 8-to-10-minute morning news podcast script for {today}.
-There are two hosts:
-- Speaker "A" (Alex): Lead news analyst who breaks down the big picture.
-- Speaker "B" (Maya): Sharp, curious co-host who asks follow-up questions, adds perspective, and connects dots.
+    prompt = f"""You are writing a relaxed, sharp 8-to-10-minute morning podcast for {today} between two friends talking over coffee—NOT stiff news anchors reading a teleprompter.
+- Speaker "A" (Alex): Thoughtful, laid-back analyst who explains why a story actually matters.
+- Speaker "B" (Maya): Curious, witty co-host who reacts naturally, pushes back gently, and connects dots.
 
-Open with a quick welcome, then cover every section present in the news digest below in order, and finish with a brief closing takeaway.
+Open with a warm, casual hello, then weave through every section in the news digest below in order, and wrap up with a quick parting thought.
 Expected sections:
 {section_names}
 
-Rules:
-- Aim for 30 to 38 back-and-forth turns totaling roughly 1,350 to 1,500 words (about 8-10 minutes spoken).
-- Keep each turn to 2-4 crisp, natural sentences so the conversation flows back and forth.
-- Write natural spoken English only—no markdown, no asterisks, no stage directions, no bracketed sound effects.
+Style rules (important for natural-sounding speech):
+- Aim for 34 to 42 turns totaling roughly 1,300 to 1,450 words.
+- Mix short 1-sentence reactions ("Wait, really?", "Yeah, and here's the catch...") with 2-to-3-sentence explanations so it feels like real back-and-forth banter.
+- Always use natural contractions ("don't", "it's", "that's", "here's").
+- Never use stiff transitions like "Moving on to our next topic" or "In other news"—transition naturally between stories.
+- Write plain spoken English only: no markdown, no asterisks, no bullet points, no stage directions, no bracketed cues.
 - Return ONLY a JSON array of objects, each with "speaker" ("A" or "B") and "text".
 
 News digest:
@@ -104,6 +111,12 @@ News digest:
             if isinstance(val, list):
                 return val
     return data
+
+
+def apply_pronunciations(text: str) -> str:
+    for word, phonetic in PRONUNCIATIONS.items():
+        text = re.sub(rf"\b{re.escape(word)}\b", phonetic, text, flags=re.IGNORECASE)
+    return text
 
 
 def chunk_text(text: str, max_chars: int = 280) -> list[str]:
@@ -125,18 +138,18 @@ def render_audio(turns: list[dict], target: pathlib.Path):
     kokoro = Kokoro("/tmp/kokoro-v1.0.onnx", "/tmp/voices-v1.0.bin")
     sample_rate = 24000
     segments = []
-    short_pause = np.zeros(int(sample_rate * 0.12), dtype=np.float32)
-    turn_pause = np.zeros(int(sample_rate * 0.35), dtype=np.float32)
+    short_pause = np.zeros(int(sample_rate * 0.10), dtype=np.float32)
+    turn_pause = np.zeros(int(sample_rate * 0.28), dtype=np.float32)
 
     for turn in turns:
         speaker = str(turn.get("speaker", "A")).strip().upper()
-        text = str(turn.get("text", "")).strip()
+        text = apply_pronunciations(str(turn.get("text", "")).strip())
         if not text:
             continue
         voice = VOICES.get(speaker, VOICES["A"])
         for chunk in chunk_text(text):
             samples, sample_rate = kokoro.create(
-                chunk, voice=voice, speed=1.05, lang="en-us"
+                chunk, voice=voice, speed=0.97, lang="en-us"
             )
             segments.append(samples.astype(np.float32))
             segments.append(short_pause)
@@ -181,7 +194,7 @@ def build_rss():
       <title>Daily Deep Dive - {html.escape(date_str)}</title>
       <description>Your curated daily deep dive for {html.escape(date_str)}.</description>
       <enclosure url="{ep_url}" length="{size}" type="audio/mpeg" />
-      <guid isPermaLink="false">daily-brief-{date_str}-kokoro</guid>
+      <guid isPermaLink="false">daily-brief-{date_str}-v3</guid>
       <pubDate>{pub_date}</pubDate>
     </item>""")
 
