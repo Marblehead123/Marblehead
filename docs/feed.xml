@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<rss version="2.0" xmlns:itunes="http://www.itunes.com/dtds/podcast-1.0.dtd">
+  <channel>
+    <title>My Daily News Deep Dive</title>
+    <link>https://Marblehead123.github.io/Marblehead</link>
+    <language>en-us</language>
+    <description>Automated two-host daily briefing covering national news, Duluth/Atlanta local news, tech, golf, and weather.</description>
+    <itunes:author>Alex &amp; Maya</itunes:author>
+    <itunes:explicit>false</itunes:explicit>
+    <itunes:category text="News" />
+    <item>
+      <title>Daily Deep Dive - 2026-12-03</title>
+      <description>Your curated national, Duluth/Atlanta, tech, golf, and local weather briefing for 2026-12-03.</description>
+      <enclosure url="https://Marblehead123.github.io/Marblehead/episodes/2026-12-03.mp3" length="2624636" type="audio/mpeg" />
+      <guid isPermaLink="false">daily-brief-2026-12-03</guid>
+      <pubDate>Thu, 03 Dec 2026 11:00:00 +0000</pubDate>
+    </item>
+  </channel>
+</rss>
