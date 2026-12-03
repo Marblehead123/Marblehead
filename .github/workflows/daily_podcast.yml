@@ -22,8 +22,13 @@ jobs:
 
       - name: Install ffmpeg and Python packages
         run: |
-          sudo apt-get update && sudo apt-get install -y ffmpeg
-                    pip install google-genai feedparser edge-tts
+          sudo apt-get update && sudo apt-get install -y ffmpeg libsndfile1
+          pip install google-genai feedparser kokoro-onnx soundfile numpy
+
+      - name: Download Kokoro voice model
+        run: |
+          curl -sSL -o /tmp/kokoro-v1.0.onnx https://github.com/thewh1teagle/kokoro-onnx/releases/download/model-files-v1.0/kokoro-v1.0.onnx
+          curl -sSL -o /tmp/voices-v1.0.bin https://github.com/thewh1teagle/kokoro-onnx/releases/download/model-files-v1.0/voices-v1.0.bin
 
       - name: Generate daily episode and update RSS feed
         env:
@@ -39,4 +44,3 @@ jobs:
           git add docs/
           git diff --staged --quiet || git commit -m "Add daily episode $(date +%F)"
           git push
-
