@@ -1,12 +1,16 @@
+import asyncio
 import datetime
 import email.utils
 import html
+import json
 import os
 import pathlib
-import shutil
+import subprocess
+import tempfile
 import time
+import edge_tts
 import feedparser
-from podcastfy.client import generate_podcast
+from google import genai
 
 FEEDS = {
     "National News": [
@@ -28,6 +32,11 @@ FEEDS = {
     "Duluth / North Georgia Weather": [
         "https://news.google.com/rss/search?q=Duluth+GA+OR+Atlanta+weather+forecast+when:1d&hl=en-US&gl=US&ceid=US:en",
     ],
+}
+
+VOICES = {
+    "A": "en-US-AndrewNeural",
+    "B": "en-US-AvaNeural",
 }
 
 DOCS_DIR = pathlib.Path("docs")
@@ -60,6 +69,85 @@ def collect_news() -> str:
     return "\n\n".join(sections)
 
 
+def generate_script(digest: str, today: str) -> list[dict]:
+    client = genai.Client(api_key=os.environ["GEMINI_API_KEY"])
+    prompt = f"""You are writing a lively, analytical 8-to-10-minute morning news podcast script for {today}.
+There are two hosts:
+- Speaker "A" (Alex): Lead news analyst who breaks down the big picture.
+- Speaker "B" (Maya): Sharp, curious co-host who asks follow-up questions, adds perspective, and connects dots.
+
+Cover all five sections from the news digest below in order:
+1. Quick Welcome & Duluth/North Georgia Weather Check
+2. National Headlines Deep Dive
+3. Duluth, Gwinnett & Atlanta Local Update
+4. Tech & Science
+5. Golf Wrap-Up & Sign-Off
+
+Rules:
+- Aim for 30 to 38 back-and-forth turns totaling roughly 1,350 to 1,500 words (about 8-10 minutes spoken).
+- Write natural spoken English only—no markdown, no asterisks, no stage directions, no bracketed sound effects.
+- Return ONLY a JSON array of objects, each with "speaker" ("A" or "B") and "text".
+
+News digest:
+{digest}
+"""
+    response = client.models.generate_content(
+        model="gemini-2.5-flash",
+        contents=prompt,
+        config={"response_mime_type": "application/json"},
+    )
+    data = json.loads(response.text)
+    if isinstance(data, dict):
+        for val in data.values():
+            if isinstance(val, list):
+                return val
+    return data
+
+
+async def render_audio(turns: list[dict], target: pathlib.Path):
+    with tempfile.TemporaryDirectory() as tmp:
+        tmp_dir = pathlib.Path(tmp)
+        part_files = []
+        for idx, turn in enumerate(turns):
+            speaker = str(turn.get("speaker", "A")).strip().upper()
+            text = str(turn.get("text", "")).strip()
+            if not text:
+                continue
+            voice = VOICES.get(speaker, VOICES["A"])
+            part = tmp_dir / f"part_{idx:03d}.mp3"
+            for attempt in range(3):
+                try:
+                    await edge_tts.Communicate(text, voice).save(str(part))
+                    break
+                except Exception:
+                    if attempt == 2:
+                        raise
+                    await asyncio.sleep(2)
+            part_files.append(part)
+
+        concat_file = tmp_dir / "concat.txt"
+        concat_file.write_text(
+            "\n".join(f"file '{p.as_posix()}'" for p in part_files),
+            encoding="utf-8",
+        )
+        subprocess.run(
+            [
+                "ffmpeg",
+                "-y",
+                "-f",
+                "concat",
+                "-safe",
+                "0",
+                "-i",
+                str(concat_file),
+                "-c",
+                "copy",
+                str(target),
+            ],
+            check=True,
+        )
+
+
 def build_rss():
     mp3s = sorted(EPISODES_DIR.glob("*.mp3"), reverse=True)
     for old in mp3s[14:]:
@@ -90,7 +178,7 @@ def build_rss():
     <link>{BASE_URL}</link>
     <language>en-us</language>
     <description>Automated two-host daily briefing covering national news, Duluth/Atlanta local news, tech, golf, and weather.</description>
-    <itunes:author>AI Morning Hosts</itunes:author>
+    <itunes:author>Alex &amp; Maya</itunes:author>
     <itunes:explicit>false</itunes:explicit>
     <itunes:category text="News" />
 {chr(10).join(items_xml)}
@@ -105,35 +193,12 @@ def main():
     digest = collect_news()
     if not digest:
         raise RuntimeError("No news items fetched.")
-
-    config = {
-        "word_count": 1400,
-        "conversation_style": ["engaging", "analytical", "conversational"],
-        "roles_person1": "lead news analyst",
-        "roles_person2": "curious co-host who asks sharp follow-up questions",
-        "dialogue_structure": [
-            "Quick Welcome & Weather Check",
-            "National Headlines Deep Dive",
-            "Duluth, Gwinnett & Atlanta Local Update",
-            "Tech, Science & Golf Wrap-Up",
-            "Closing Takeaway",
-        ],
-        "podcast_name": "My Daily News Deep Dive",
-        "output_language": "English",
-        "creativity": 0.7,
-    }
-
-    audio_path = generate_podcast(
-        text=digest,
-        tts_model="edge",
-        conversation_config=config,
-    )
+    turns = generate_script(digest, today)
     target = EPISODES_DIR / f"{today}.mp3"
-    shutil.copy(audio_path, target)
+    asyncio.run(render_audio(turns, target))
     build_rss()
-    print(f"Published {target}")
+    print(f"Published {target} ({len(turns)} turns)")
 
 
 if __name__ == "__main__":
     main()
-
