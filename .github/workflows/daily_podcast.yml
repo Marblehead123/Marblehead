@@ -23,7 +23,7 @@ jobs:
       - name: Install ffmpeg and Python packages
         run: |
           sudo apt-get update && sudo apt-get install -y ffmpeg
-          pip install podcastfy feedparser playwright edge-tts
+                    pip install google-genai feedparser edge-tts
 
       - name: Generate daily episode and update RSS feed
         env:
