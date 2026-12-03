@@ -14,7 +14,7 @@ import soundfile as sf
 from google import genai
 from kokoro_onnx import Kokoro
 
-# Add, remove, or reorder topics right here—the hosts automatically follow this list.
+# 1. Add, remove, or reorder topics here—the hosts automatically follow this list.
 FEEDS = {
     "Duluth / North Georgia Weather": [
         "https://news.google.com/rss/search?q=Duluth+GA+OR+Atlanta+weather+forecast+when:1d&hl=en-US&gl=US&ceid=US:en",
@@ -37,12 +37,19 @@ FEEDS = {
     ],
 }
 
+# 2. General angles you like (keep non-sensitive since this repo is public).
+LISTENER_PREFERENCES = (
+    "Focus on practical takeaways, North Georgia weekend weather, PGA Tour and golf gear "
+    "rather than general team sports, and interesting tech or travel angles. Skip celebrity gossip."
+)
+
+# 3. Host voices (Kokoro v1.0).
 VOICES = {
     "A": "am_fenrir",
     "B": "af_bella",
 }
 
-# Add any local names or words the hosts mispronounce here.
+# 4. Local names or words to fix phonetically before speaking.
 PRONUNCIATIONS = {
     "Duluth": "de looth",
     "Gwinnett": "Gwin-ett",
@@ -51,6 +58,7 @@ PRONUNCIATIONS = {
 DOCS_DIR = pathlib.Path("docs")
 EPISODES_DIR = DOCS_DIR / "episodes"
 EPISODES_DIR.mkdir(parents=True, exist_ok=True)
+LAST_EPISODE_FILE = DOCS_DIR / "last_episode.txt"
 BASE_URL = os.environ["PODCAST_BASE_URL"].rstrip("/")
 
 
@@ -78,12 +86,29 @@ def collect_news() -> str:
     return "\n\n".join(sections)
 
 
-def generate_script(digest: str, today: str) -> list[dict]:
+def load_last_episode() -> str:
+    if LAST_EPISODE_FILE.exists():
+        return LAST_EPISODE_FILE.read_text(encoding="utf-8").strip()
+    return "None yet (this is the first tracked episode)."
+
+
+def generate_script(digest: str, today: str) -> tuple[list[dict], str]:
     client = genai.Client(api_key=os.environ["GEMINI_API_KEY"])
     section_names = "\n".join(f"- {name}" for name in FEEDS.keys())
+    previous = load_last_episode()
+
     prompt = f"""You are writing a relaxed, sharp 8-to-10-minute morning podcast for {today} between two friends talking over coffee—NOT stiff news anchors reading a teleprompter.
 - Speaker "A" (Alex): Thoughtful, laid-back analyst who explains why a story actually matters.
 - Speaker "B" (Maya): Curious, witty co-host who reacts naturally, pushes back gently, and connects dots.
+
+Listener preferences:
+{LISTENER_PREFERENCES}
+
+What you covered in the previous episode:
+{previous}
+
+Continuity rule:
+- Do NOT repeat stories from the previous episode unless there is a genuine new development. If there is an update, briefly acknowledge you talked about it last time.
 
 Open with a warm, casual hello, then weave through every section in the news digest below in order, and wrap up with a quick parting thought.
 Expected sections:
@@ -95,22 +120,37 @@ Style rules (important for natural-sounding speech):
 - Always use natural contractions ("don't", "it's", "that's", "here's").
 - Never use stiff transitions like "Moving on to our next topic" or "In other news"—transition naturally between stories.
 - Write plain spoken English only: no markdown, no asterisks, no bullet points, no stage directions, no bracketed cues.
-- Return ONLY a JSON array of objects, each with "speaker" ("A" or "B") and "text".
+- Return ONLY a JSON object with two keys:
+  - "recap": a 3-to-4-sentence summary of the specific stories covered today (for tomorrow's continuity).
+  - "turns": an array of objects, each with "speaker" ("A" or "B") and "text".
 
 News digest:
 {digest}
 """
-    response = client.models.generate_content(
-        model="gemini-3.5-flash-lite",
-        contents=prompt,
-        config={"response_mime_type": "application/json"},
-    )
+    response = None
+    for attempt in range(4):
+        try:
+            response = client.models.generate_content(
+                model="gemini-3.5-flash-lite",
+                contents=prompt,
+                config={"response_mime_type": "application/json"},
+            )
+            break
+        except Exception as err:
+            if attempt == 3:
+                raise
+            wait = 15 * (attempt + 1)
+            print(f"Gemini temporary error ({err}); retrying in {wait}s...")
+            time.sleep(wait)
+
     data = json.loads(response.text)
     if isinstance(data, dict):
-        for val in data.values():
-            if isinstance(val, list):
-                return val
-    return data
+        recap = str(data.get("recap", "")).strip()
+        turns = data.get("turns") or next(
+            (v for v in data.values() if isinstance(v, list)), []
+        )
+        return turns, recap
+    return data, ""
 
 
 def apply_pronunciations(text: str) -> str:
@@ -194,7 +234,7 @@ def build_rss():
       <title>Daily Deep Dive - {html.escape(date_str)}</title>
       <description>Your curated daily deep dive for {html.escape(date_str)}.</description>
       <enclosure url="{ep_url}" length="{size}" type="audio/mpeg" />
-      <guid isPermaLink="false">daily-brief-{date_str}-v3</guid>
+      <guid isPermaLink="false">daily-brief-{date_str}-v4</guid>
       <pubDate>{pub_date}</pubDate>
     </item>""")
 
@@ -206,6 +246,7 @@ def build_rss():
     <language>en-us</language>
     <description>Automated two-host daily news briefing.</description>
     <itunes:author>Alex &amp; Maya</itunes:author>
+    <itunes:image href="{BASE_URL}/cover.jpg" />
     <itunes:explicit>false</itunes:explicit>
     <itunes:category text="News" />
 {chr(10).join(items_xml)}
@@ -220,9 +261,11 @@ def main():
     digest = collect_news()
     if not digest:
         raise RuntimeError("No news items fetched.")
-    turns = generate_script(digest, today)
+    turns, recap = generate_script(digest, today)
     target = EPISODES_DIR / f"{today}.mp3"
     render_audio(turns, target)
+    if recap:
+        LAST_EPISODE_FILE.write_text(f"Date: {today}\n{recap}\n", encoding="utf-8")
     build_rss()
     print(f"Published {target} ({len(turns)} turns)")
 
