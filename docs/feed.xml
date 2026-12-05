@@ -10,6 +10,13 @@
     <itunes:explicit>false</itunes:explicit>
     <itunes:category text="News" />
     <item>
+      <title>Daily Deep Dive - 2026-12-05</title>
+      <description>Your curated daily deep dive for 2026-12-05.</description>
+      <enclosure url="https://Marblehead123.github.io/Marblehead/episodes/2026-12-05.mp3" length="4747436" type="audio/mpeg" />
+      <guid isPermaLink="false">daily-brief-2026-12-05-v4</guid>
+      <pubDate>Sat, 05 Dec 2026 11:00:00 +0000</pubDate>
+    </item>
+    <item>
       <title>Daily Deep Dive - 2026-12-04</title>
       <description>Your curated daily deep dive for 2026-12-04.</description>
       <enclosure url="https://Marblehead123.github.io/Marblehead/episodes/2026-12-04.mp3" length="5265452" type="audio/mpeg" />
